@@ -9,8 +9,8 @@ Sub Animate()
     ' (if working in selection pane hold ctrl instead)
     ' with shapes selected, run the macro
     ' select easing when it asks you
-    Dim slid As slide
-    Dim base As shape, target As shape
+    Dim slid As Slide
+    Dim base As Shape, target As Shape
     Dim i As Integer, j As Integer
     Dim t As Double, easeVal As Double
     
@@ -22,7 +22,7 @@ Sub Animate()
     Dim slideHeight As Integer: slideHeight = 540
 
     ' --- USER SELECTION ---
-    ' Choices: 0=None, 1=Linear, 2=EaseBackOut, 3=EaseBackIn, 4=JumpOut, 5=TempScale
+    ' 0=None, 1=Linear, others = custom easing
     Dim moveType As Integer: moveType = GetEasingChoice("Move")
     Dim scaleType As Integer: scaleType = GetEasingChoice("Scale")
     Dim rotType As Integer: rotType = GetEasingChoice("Rotation")
@@ -30,76 +30,139 @@ Sub Animate()
     If moveType = 0 And scaleType = 0 And rotType = 0 Then Exit Sub
 
     ' --- TRACKING VARIABLES ---
-    Dim currL As Single: currL = 0: Dim currT As Single: currT = 0
+    Dim currL As Single: currL = 0
+    Dim currT As Single: currT = 0
     Dim currR As Single: currR = 0
-    Dim currSX As Single: currSX = 100: Dim currSY As Single: currSY = 100
+    Dim currSX As Single: currSX = 100
+    Dim currSY As Single: currSY = 100
     
-    Set slid = ActiveWindow.View.slide
+    Set slid = ActiveWindow.View.Slide
     
     With ActiveWindow.Selection
-        If .Type <> ppSelectionShapes Or .ShapeRange.count < 2 Then
-            MsgBox "Select Base, then Target(s).": Exit Sub
+        If .Type <> ppSelectionShapes Or .ShapeRange.Count < 2 Then
+            MsgBox "Select Base, then Target(s)."
+            Exit Sub
         End If
         
         Set base = .ShapeRange(1)
         
-        For i = 2 To .ShapeRange.count
+        For i = 2 To .ShapeRange.Count
             Set target = .ShapeRange(i)
             
-            ' Calculations for this segment
+            ' --- TARGET VALUES ---
             Dim tL As Single: tL = target.Left - base.Left - (base.Width / 2) + (target.Width / 2)
             Dim tT As Single: tT = target.Top - base.Top - (base.Height / 2) + (target.Height / 2)
             Dim tr As Single: tr = target.Rotation - base.Rotation
             Dim tSX As Single: tSX = (target.Width / base.Width) * 100
             Dim tSY As Single: tSY = (target.Height / base.Height) * 100
             
-            Dim sL As Single: sL = currL: Dim sT As Single: sT = currT
+            Dim sL As Single: sL = currL
+            Dim sT As Single: sT = currT
             Dim sR As Single: sR = currR
-            Dim sSX As Single: sSX = currSX: Dim sSY As Single: sSY = currSY
+            Dim sSX As Single: sSX = currSX
+            Dim sSY As Single: sSY = currSY
             
-            For j = 1 To stepCount
-                t = j / stepCount
-                
-                ' 1. MOVE
-                If moveType > 0 Then
-                    easeVal = ApplyEasing(moveType, t)
-                    Dim nL As Single: nL = sL + (easeVal * (tL - sL))
-                    Dim nT As Single: nT = sT + (easeVal * (tT - sT))
+            ' =========================
+            ' MOVE
+            ' =========================
+            If moveType > 0 Then
+                If moveType = 1 Then
+                    ' Linear (single animation)
                     With slid.TimeLine.MainSequence.AddEffect(base, msoAnimEffectPathDown, , msoAnimTriggerWithPrevious)
-                        .Behaviors(1).MotionEffect.path = "M " & currL / slideWidth & " " & currT / slideHeight & " L " & nL / slideWidth & " " & nT / slideHeight
-                        .Timing.duration = stepLength
-                        .Timing.TriggerDelayTime = ((i - 2) * duration) + ((j - 1) * stepLength)
+                        .Behaviors(1).MotionEffect.Path = "M " & currL / slideWidth & " " & currT / slideHeight & _
+                                                          " L " & tL / slideWidth & " " & tT / slideHeight
+                        .Timing.Duration = duration
+                        .Timing.TriggerDelayTime = (i - 2) * duration
                     End With
-                    currL = nL: currT = nT
+                    currL = tL: currT = tT
+                Else
+                    ' Stepped easing
+                    For j = 1 To stepCount
+                        t = j / stepCount
+                        easeVal = ApplyEasing(moveType, t)
+                        
+                        Dim nL As Single: nL = sL + (easeVal * (tL - sL))
+                        Dim nT As Single: nT = sT + (easeVal * (tT - sT))
+                        
+                        With slid.TimeLine.MainSequence.AddEffect(base, msoAnimEffectPathDown, , msoAnimTriggerWithPrevious)
+                            .Behaviors(1).MotionEffect.Path = "M " & currL / slideWidth & " " & currT / slideHeight & _
+                                                              " L " & nL / slideWidth & " " & nT / slideHeight
+                            .Timing.Duration = stepLength
+                            .Timing.TriggerDelayTime = ((i - 2) * duration) + ((j - 1) * stepLength)
+                        End With
+                        
+                        currL = nL: currT = nT
+                    Next j
                 End If
-                
-                ' 2. ROTATION
-                If rotType > 0 Then
-                    easeVal = ApplyEasing(rotType, t)
-                    Dim nR As Single: nR = sR + (easeVal * (tr - sR))
+            End If
+            
+            ' =========================
+            ' ROTATION
+            ' =========================
+            If rotType > 0 Then
+                If rotType = 1 Then
                     With slid.TimeLine.MainSequence.AddEffect(base, msoAnimEffectSpin, , msoAnimTriggerWithPrevious)
                         .Behaviors(1).RotationEffect.From = currR
-                        .Behaviors(1).RotationEffect.To = nR
-                        .Timing.duration = stepLength
-                        .Timing.TriggerDelayTime = ((i - 2) * duration) + ((j - 1) * stepLength)
+                        .Behaviors(1).RotationEffect.To = tr
+                        .Timing.Duration = duration
+                        .Timing.TriggerDelayTime = (i - 2) * duration
                     End With
-                    currR = nR
+                    currR = tr
+                Else
+                    For j = 1 To stepCount
+                        t = j / stepCount
+                        easeVal = ApplyEasing(rotType, t)
+                        
+                        Dim nR As Single: nR = sR + (easeVal * (tr - sR))
+                        
+                        With slid.TimeLine.MainSequence.AddEffect(base, msoAnimEffectSpin, , msoAnimTriggerWithPrevious)
+                            .Behaviors(1).RotationEffect.From = currR
+                            .Behaviors(1).RotationEffect.To = nR
+                            .Timing.Duration = stepLength
+                            .Timing.TriggerDelayTime = ((i - 2) * duration) + ((j - 1) * stepLength)
+                        End With
+                        
+                        currR = nR
+                    Next j
                 End If
-                
-                ' 3. SCALE
-                If scaleType > 0 Then
-                    easeVal = ApplyEasing(scaleType, t)
-                    Dim nSX As Single: nSX = sSX + (easeVal * (tSX - sSX))
-                    Dim nSY As Single: nSY = sSY + (easeVal * (tSY - sSY))
+            End If
+            
+            ' =========================
+            ' SCALE
+            ' =========================
+            If scaleType > 0 Then
+                If scaleType = 1 Then
                     With slid.TimeLine.MainSequence.AddEffect(base, msoAnimEffectGrowShrink, , msoAnimTriggerWithPrevious)
-                        .Behaviors(1).ScaleEffect.FromX = currSX: .Behaviors(1).ScaleEffect.ToX = nSX
-                        .Behaviors(1).ScaleEffect.FromY = currSY: .Behaviors(1).ScaleEffect.ToY = nSY
-                        .Timing.duration = stepLength
-                        .Timing.TriggerDelayTime = ((i - 2) * duration) + ((j - 1) * stepLength)
+                        .Behaviors(1).ScaleEffect.FromX = currSX
+                        .Behaviors(1).ScaleEffect.ToX = tSX
+                        .Behaviors(1).ScaleEffect.FromY = currSY
+                        .Behaviors(1).ScaleEffect.ToY = tSY
+                        .Timing.Duration = duration
+                        .Timing.TriggerDelayTime = (i - 2) * duration
                     End With
-                    currSX = nSX: currSY = nSY
+                    currSX = tSX: currSY = tSY
+                Else
+                    For j = 1 To stepCount
+                        t = j / stepCount
+                        easeVal = ApplyEasing(scaleType, t)
+                        
+                        Dim nSX As Single: nSX = sSX + (easeVal * (tSX - sSX))
+                        Dim nSY As Single: nSY = sSY + (easeVal * (tSY - sSY))
+                        
+                        With slid.TimeLine.MainSequence.AddEffect(base, msoAnimEffectGrowShrink, , msoAnimTriggerWithPrevious)
+                            .Behaviors(1).ScaleEffect.FromX = currSX
+                            .Behaviors(1).ScaleEffect.ToX = nSX
+                            .Behaviors(1).ScaleEffect.FromY = currSY
+                            .Behaviors(1).ScaleEffect.ToY = nSY
+                            .Timing.Duration = stepLength
+                            .Timing.TriggerDelayTime = ((i - 2) * duration) + ((j - 1) * stepLength)
+                        End With
+                        
+                        currSX = nSX: currSY = nSY
+                    Next j
                 End If
-            Next j
+            End If
+            
         Next i
     End With
 End Sub
